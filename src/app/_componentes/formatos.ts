@@ -11,3 +11,11 @@ export const NOME_MOVIMENTACAO: Record<string, string> = {
   SAIDA_MANUAL: "Saída manual",
   SAIDA_VENDA: "Saída por venda",
 };
+
+export const NOME_STATUS_PEDIDO: Record<string, string> = {
+  EM_ELABORACAO: "Em elaboração",
+  RASCUNHO: "Rascunho",
+  EM_VALIDACAO: "Em validação",
+  CONFIRMADO: "Confirmado",
+  CANCELADO: "Cancelado",
+};
