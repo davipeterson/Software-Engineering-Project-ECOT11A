@@ -2,7 +2,7 @@ import { z } from "zod";
 import { prisma } from "@/server/db";
 import type { Perfil, Sessao } from "@/server/auth/jwt";
 import { registrarAuditoria } from "./AuditoriaService";
-import { ErroNegocio, mensagemDeErro, type Resultado } from "./erros";
+import { ErroNegocio, mensagemDeErro, primeiroErro, violouUnicidade, type Resultado } from "./erros";
 
 export type TipoMovimentacaoManual = "ENTRADA" | "SAIDA_MANUAL";
 export type TipoMovimentacao = TipoMovimentacaoManual | "SAIDA_VENDA";
@@ -164,5 +164,129 @@ export async function registrarMovimentacao(
   } catch (erro) {
     if (!(erro instanceof ErroNegocio)) console.error(erro);
     return { ok: false, erro: mensagemDeErro(erro, "Não foi possível registrar a movimentação.") };
+  }
+}
+
+// Cadastro de produtos: mesmos perfis que movimentam o estoque.
+export const podeGerenciarProdutos = podeMovimentarEstoque;
+
+const texto = (rotulo: string, min: number, max: number) =>
+  z
+    .string({ error: `Informe ${rotulo}.` })
+    .trim()
+    .min(min, `Informe ${rotulo}.`)
+    .max(max, `Use no máximo ${max} caracteres em ${rotulo}.`);
+
+export const produtoSchema = z.object({
+  codigo: texto("o código", 1, 30).transform((v) => v.toUpperCase()),
+  nome: texto("o nome", 2, 120),
+  categoria: texto("a categoria", 2, 60),
+  quantidadeMinima: z.preprocess(
+    (v) => (v === "" || v == null ? undefined : v),
+    z.coerce
+      .number({ error: "Informe o estoque mínimo." })
+      .int("O estoque mínimo deve ser um número inteiro.")
+      .min(0, "O estoque mínimo não pode ser negativo.")
+      .max(QUANTIDADE_MAXIMA, "Estoque mínimo acima do permitido."),
+  ),
+  preco: z.preprocess(
+    (v) => (typeof v === "string" ? (v.trim() === "" ? undefined : v.replace(",", ".")) : v),
+    z.coerce
+      .number({ error: "Informe um preço válido." })
+      .positive("O preço deve ser maior que zero.")
+      .max(1_000_000_000, "Preço acima do permitido.")
+      .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use no máximo duas casas decimais no preço."),
+  ),
+});
+
+export type DadosProduto = z.infer<typeof produtoSchema>;
+
+function dadosParaBanco(d: DadosProduto) {
+  return { ...d, preco: d.preco.toFixed(2) };
+}
+
+const SEM_PERMISSAO_PRODUTO = { ok: false as const, erro: "Seu perfil não pode alterar o cadastro de produtos." };
+const CODIGO_DUPLICADO = "Já existe um produto com este código.";
+
+// Saldo inicial é sempre zero: o estoque só muda por movimentação, que fica registrada.
+export async function criarProduto(usuario: Sessao, entrada: unknown): Promise<Resultado<{ id: number }>> {
+  if (!podeGerenciarProdutos(usuario.perfil)) return SEM_PERMISSAO_PRODUTO;
+  const dados = produtoSchema.safeParse(entrada);
+  if (!dados.success) return { ok: false, erro: primeiroErro(dados.error) };
+
+  try {
+    const id = await prisma.$transaction(async (tx) => {
+      const produto = await tx.produto.create({ data: { ...dadosParaBanco(dados.data), quantidadeAtual: 0 } });
+      await registrarAuditoria(tx, {
+        entidade: "Produto",
+        entidadeId: produto.id,
+        acao: "CRIAR",
+        valorNovo: dadosParaBanco(dados.data),
+        usuarioId: usuario.id,
+      });
+      return produto.id;
+    });
+    return { ok: true, id };
+  } catch (erro) {
+    if (violouUnicidade(erro)) return { ok: false, erro: CODIGO_DUPLICADO };
+    console.error(erro);
+    return { ok: false, erro: "Não foi possível cadastrar o produto." };
+  }
+}
+
+export async function atualizarProduto(usuario: Sessao, id: number, entrada: unknown): Promise<Resultado> {
+  if (!podeGerenciarProdutos(usuario.perfil)) return SEM_PERMISSAO_PRODUTO;
+  const dados = produtoSchema.safeParse(entrada);
+  if (!dados.success) return { ok: false, erro: primeiroErro(dados.error) };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const anterior = await tx.produto.findFirst({ where: { id, ativo: true } });
+      if (!anterior) throw new ErroNegocio("Produto não encontrado.");
+      const novo = dadosParaBanco(dados.data);
+      await tx.produto.update({ where: { id }, data: novo });
+      await registrarAuditoria(tx, {
+        entidade: "Produto",
+        entidadeId: id,
+        acao: "EDITAR",
+        valorAnterior: {
+          codigo: anterior.codigo,
+          nome: anterior.nome,
+          categoria: anterior.categoria,
+          quantidadeMinima: anterior.quantidadeMinima,
+          preco: anterior.preco.toFixed(2),
+        },
+        valorNovo: novo,
+        usuarioId: usuario.id,
+      });
+    });
+    return { ok: true };
+  } catch (erro) {
+    if (violouUnicidade(erro)) return { ok: false, erro: CODIGO_DUPLICADO };
+    if (!(erro instanceof ErroNegocio)) console.error(erro);
+    return { ok: false, erro: mensagemDeErro(erro, "Não foi possível salvar o produto.") };
+  }
+}
+
+// Exclusão lógica: movimentações e pedidos antigos continuam apontando para o produto.
+export async function desativarProduto(usuario: Sessao, id: number): Promise<Resultado> {
+  if (!podeGerenciarProdutos(usuario.perfil)) return SEM_PERMISSAO_PRODUTO;
+  try {
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.produto.updateMany({ where: { id, ativo: true }, data: { ativo: false } });
+      if (count === 0) throw new ErroNegocio("Produto não encontrado.");
+      await registrarAuditoria(tx, {
+        entidade: "Produto",
+        entidadeId: id,
+        acao: "DESATIVAR",
+        valorAnterior: { ativo: true },
+        valorNovo: { ativo: false },
+        usuarioId: usuario.id,
+      });
+    });
+    return { ok: true };
+  } catch (erro) {
+    if (!(erro instanceof ErroNegocio)) console.error(erro);
+    return { ok: false, erro: mensagemDeErro(erro, "Não foi possível excluir o produto.") };
   }
 }

@@ -11,7 +11,7 @@ import {
 } from "@/app/_componentes/estilos";
 import { NOME_MOVIMENTACAO, dataHora, moeda } from "@/app/_componentes/formatos";
 import { obterSessao } from "@/server/auth/sessao";
-import { estaAbaixoDoMinimo, obterProduto } from "@/server/services/EstoqueService";
+import { estaAbaixoDoMinimo, obterProduto, podeGerenciarProdutos } from "@/server/services/EstoqueService";
 
 async function DetalheProduto({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await obterSessao();
@@ -22,9 +22,16 @@ async function DetalheProduto({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <h2 className="mt-6 text-xl font-semibold">
-        {produto.codigo} {produto.nome}
-      </h2>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">
+          {produto.codigo} {produto.nome}
+        </h2>
+        {podeGerenciarProdutos(sessao.perfil) && (
+          <Link href={`/estoque/${produto.id}/editar`} className={estiloLink}>
+            Editar produto
+          </Link>
+        )}
+      </div>
       {estaAbaixoDoMinimo(produto) && (
         <p role="alert" className={`mt-4 ${estiloAlerta}`}>
           Saldo no estoque mínimo ou abaixo dele. Providencie reposição.

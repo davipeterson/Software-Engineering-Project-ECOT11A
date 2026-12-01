@@ -4,6 +4,7 @@ import { Cabecalho } from "@/app/_componentes/Cabecalho";
 import Link from "next/link";
 import {
   estiloAlerta,
+  estiloBotao,
   estiloCelula,
   estiloLink,
   estiloLinkAlerta,
@@ -17,6 +18,7 @@ import { obterSessao } from "@/server/auth/sessao";
 import {
   estaAbaixoDoMinimo,
   listarProdutos,
+  podeGerenciarProdutos,
   podeMovimentarEstoque,
   produtosAbaixoDoMinimo,
 } from "@/server/services/EstoqueService";
@@ -51,9 +53,16 @@ async function ConteudoEstoque() {
       )}
 
       <section aria-labelledby="titulo-produtos" className="mt-8">
-        <h2 id="titulo-produtos" className="mb-3 text-lg font-semibold">
-          Produtos
-        </h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titulo-produtos" className="text-lg font-semibold">
+            Produtos
+          </h2>
+          {podeGerenciarProdutos(sessao.perfil) && (
+            <Link href="/estoque/novo" className={estiloBotao}>
+              Novo produto
+            </Link>
+          )}
+        </div>
         {produtos.length === 0 ? (
           <p className={estiloTextoSecundario}>Nenhum produto cadastrado.</p>
         ) : (
