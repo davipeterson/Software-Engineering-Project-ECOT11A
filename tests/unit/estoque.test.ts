@@ -15,6 +15,7 @@ const {
   calcularNovoSaldo,
   estaAbaixoDoMinimo,
   movimentacaoSchema,
+  produtosAbaixoDoMinimo,
   podeMovimentarEstoque,
   registrarMovimentacao,
 } = await import("@/server/services/EstoqueService");
@@ -79,6 +80,15 @@ describe("saldo", () => {
     expect(estaAbaixoDoMinimo({ quantidadeAtual: 5, quantidadeMinima: 5 })).toBe(true);
     expect(estaAbaixoDoMinimo({ quantidadeAtual: 6, quantidadeMinima: 5 })).toBe(false);
   });
+
+  it("filtra os produtos que precisam de destaque", () => {
+    const lista = [
+      { codigo: "A", quantidadeAtual: 0, quantidadeMinima: 3 },
+      { codigo: "B", quantidadeAtual: 10, quantidadeMinima: 3 },
+      { codigo: "C", quantidadeAtual: 3, quantidadeMinima: 3 },
+    ];
+    expect(produtosAbaixoDoMinimo(lista).map((p) => p.codigo)).toEqual(["A", "C"]);
+  });
 });
 
 describe("registrarMovimentacao", () => {
@@ -99,6 +109,21 @@ describe("registrarMovimentacao", () => {
     });
   });
 
+  it("grava o log de auditoria com valor anterior e novo", async () => {
+    tx.$queryRaw.mockResolvedValue([{ quantidadeAtual: 5, ativo: true }]);
+    await registrarMovimentacao(usuarioEstoque, { produtoId: 3, tipo: "ENTRADA", quantidade: 4 });
+    expect(tx.logAuditoria.create).toHaveBeenCalledWith({
+      data: {
+        entidade: "Produto",
+        entidadeId: 3,
+        acao: "ENTRADA",
+        valorAnterior: JSON.stringify({ quantidadeAtual: 5 }),
+        valorNovo: JSON.stringify({ quantidadeAtual: 9, quantidade: 4 }),
+        usuarioId: 1,
+      },
+    });
+  });
+
   it("recusa saída maior que o saldo sem alterar nada", async () => {
     tx.$queryRaw.mockResolvedValue([{ quantidadeAtual: 1, ativo: true }]);
     const r = await registrarMovimentacao(usuarioEstoque, {
@@ -110,6 +135,7 @@ describe("registrarMovimentacao", () => {
     expect(r.ok).toBe(false);
     expect(tx.produto.update).not.toHaveBeenCalled();
     expect(tx.movimentacaoEstoque.create).not.toHaveBeenCalled();
+    expect(tx.logAuditoria.create).not.toHaveBeenCalled();
   });
 
   it("recusa produto inexistente", async () => {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/server/db";
 import type { Perfil, Sessao } from "@/server/auth/jwt";
+import { registrarAuditoria } from "./AuditoriaService";
 import { ErroNegocio, mensagemDeErro, type Resultado } from "./erros";
 
 export type TipoMovimentacaoManual = "ENTRADA" | "SAIDA_MANUAL";
@@ -76,6 +77,55 @@ export async function listarProdutos(): Promise<ProdutoEstoque[]> {
   }));
 }
 
+export function produtosAbaixoDoMinimo<T extends { quantidadeAtual: number; quantidadeMinima: number }>(
+  produtos: T[],
+): T[] {
+  return produtos.filter(estaAbaixoDoMinimo);
+}
+
+export type MovimentacaoDetalhe = {
+  id: number;
+  tipo: TipoMovimentacao;
+  quantidade: number;
+  justificativa: string | null;
+  dataHora: Date;
+  usuario: string;
+};
+
+export async function obterProduto(
+  id: number,
+): Promise<(ProdutoEstoque & { movimentacoes: MovimentacaoDetalhe[] }) | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const p = await prisma.produto.findFirst({
+    where: { id, ativo: true },
+    include: {
+      movimentacoes: {
+        orderBy: { dataHora: "desc" },
+        take: 50,
+        include: { usuario: { select: { nome: true } } },
+      },
+    },
+  });
+  if (!p) return null;
+  return {
+    id: p.id,
+    codigo: p.codigo,
+    nome: p.nome,
+    categoria: p.categoria,
+    quantidadeAtual: p.quantidadeAtual,
+    quantidadeMinima: p.quantidadeMinima,
+    preco: Number(p.preco),
+    movimentacoes: p.movimentacoes.map((m) => ({
+      id: m.id,
+      tipo: m.tipo,
+      quantidade: m.quantidade,
+      justificativa: m.justificativa,
+      dataHora: m.dataHora,
+      usuario: m.usuario.nome,
+    })),
+  };
+}
+
 export async function registrarMovimentacao(
   usuario: Sessao,
   entrada: unknown,
@@ -99,6 +149,14 @@ export async function registrarMovimentacao(
       await tx.produto.update({ where: { id: produtoId }, data: { quantidadeAtual: novoSaldo } });
       await tx.movimentacaoEstoque.create({
         data: { tipo, quantidade, justificativa, produtoId, usuarioId: usuario.id },
+      });
+      await registrarAuditoria(tx, {
+        entidade: "Produto",
+        entidadeId: produtoId,
+        acao: tipo,
+        valorAnterior: { quantidadeAtual: produto.quantidadeAtual },
+        valorNovo: { quantidadeAtual: novoSaldo, quantidade, justificativa },
+        usuarioId: usuario.id,
       });
       return novoSaldo;
     });
