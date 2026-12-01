@@ -1,14 +1,22 @@
 "use client";
 
 import { useActionState } from "react";
-import { definirClienteAction, removerItemAction, type EstadoAcao } from "../actions";
+import {
+  confirmarAction,
+  definirClienteAction,
+  removerItemAction,
+  type EstadoAcao,
+  type EstadoConfirmacao,
+} from "../actions";
 import { FormItem, type ProdutoOpcao } from "../FormItem";
 import {
+  estiloBotao,
   estiloBotaoSecundario,
   estiloCampo,
   estiloCelula,
   estiloErro,
   estiloRotulo,
+  estiloSucesso,
   estiloTabela,
   estiloTextoSecundario,
 } from "@/app/_componentes/estilos";
@@ -20,8 +28,11 @@ type Props = {
   pedido: PedidoDetalhe;
   produtos: ProdutoOpcao[];
   clientes: { id: number; nome: string }[];
-  errosItens?: Record<number, string>;
 };
+
+function assinaturaDosItens(pedido: PedidoDetalhe) {
+  return pedido.itens.map((i) => `${i.id}:${i.quantidade}`).join(",");
+}
 
 function FormCliente({ pedido, clientes }: Pick<Props, "pedido" | "clientes">) {
   const [estado, acao, pendente] = useActionState<EstadoAcao, FormData>(definirClienteAction, { versao: 0 });
@@ -69,9 +80,19 @@ function BotaoRemover({ pedidoId, itemId, nome }: { pedidoId: number; itemId: nu
   );
 }
 
-export function PedidoEditor({ pedido, produtos, clientes, errosItens = {} }: Props) {
+export function PedidoEditor({ pedido, produtos, clientes }: Props) {
+  const [confirmacao, confirmar, confirmando] = useActionState<EstadoConfirmacao, FormData>(confirmarAction, {});
+  const assinatura = assinaturaDosItens(pedido);
+  const errosItens = confirmacao.assinatura === assinatura ? (confirmacao.errosItens ?? {}) : {};
+  const erroConfirmacao = confirmacao.assinatura === assinatura ? confirmacao.erro : undefined;
+
   return (
     <div className="mt-6 flex flex-col gap-8">
+      {confirmacao.sucesso && (
+        <p role="status" className={estiloSucesso}>
+          {confirmacao.sucesso}
+        </p>
+      )}
       {pedido.editavel ? (
         <FormCliente pedido={pedido} clientes={clientes} />
       ) : (
@@ -142,6 +163,22 @@ export function PedidoEditor({ pedido, produtos, clientes, errosItens = {} }: Pr
           </h2>
           <FormItem pedidoId={pedido.id} produtos={produtos} />
         </section>
+      )}
+
+      {pedido.editavel && pedido.itens.length > 0 && (
+        <form action={confirmar} className="flex flex-col gap-2 border-t border-zinc-300 pt-6 dark:border-zinc-700">
+          <input type="hidden" name="pedidoId" value={pedido.id} />
+          <input type="hidden" name="assinatura" value={assinatura} />
+          {erroConfirmacao && (
+            <p role="alert" className={estiloErro}>
+              {erroConfirmacao}
+            </p>
+          )}
+          <button type="submit" disabled={confirmando} className={`${estiloBotao} self-start`}>
+            {confirmando ? "Confirmando..." : "Confirmar pedido"}
+          </button>
+          <p className={estiloTextoSecundario}>Ao confirmar, o estoque de cada item é baixado automaticamente.</p>
+        </form>
       )}
     </div>
   );

@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { obterSessao } from "@/server/auth/sessao";
-import { adicionarItem, definirCliente, removerItem } from "@/server/services/PedidoService";
+import {
+  adicionarItem,
+  confirmarPedido,
+  definirCliente,
+  removerItem,
+  type ErrosItens,
+} from "@/server/services/PedidoService";
 
 export type EstadoAcao = { erro?: string; versao: number };
 
@@ -45,4 +51,27 @@ export async function definirClienteAction(estado: EstadoAcao, formData: FormDat
   if (!resultado.ok) return { erro: resultado.erro, versao: estado.versao };
   revalidatePath(`/vendas/${pedidoId}`);
   return { versao: estado.versao + 1 };
+}
+
+export type EstadoConfirmacao = {
+  erro?: string;
+  errosItens?: ErrosItens;
+  // Itens no momento da tentativa: os erros só valem enquanto o pedido não mudar.
+  assinatura?: string;
+  sucesso?: string;
+};
+
+export async function confirmarAction(_estado: EstadoConfirmacao, formData: FormData): Promise<EstadoConfirmacao> {
+  const sessao = await sessaoObrigatoria();
+  const pedidoId = formData.get("pedidoId");
+  const resultado = await confirmarPedido(sessao, pedidoId);
+  revalidatePath(`/vendas/${pedidoId}`);
+  if (!resultado.ok) {
+    return {
+      erro: resultado.erro,
+      errosItens: resultado.errosItens,
+      assinatura: String(formData.get("assinatura") ?? ""),
+    };
+  }
+  return { sucesso: "Pedido confirmado. O estoque foi atualizado automaticamente." };
 }
