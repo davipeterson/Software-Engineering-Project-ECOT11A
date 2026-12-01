@@ -20,9 +20,12 @@ async function ListaPedidos() {
 
   return (
     <>
-      <p className="mt-6">
+      <p className="mt-6 flex flex-wrap items-center gap-4">
         <Link href="/vendas/novo" className={`inline-block ${estiloBotao}`}>
           {rascunho ? "Continuar pedido em rascunho" : "Novo pedido"}
+        </Link>
+        <Link href="/vendas/clientes" className={estiloLink}>
+          Clientes
         </Link>
       </p>
       <section aria-labelledby="titulo-pedidos" className="mt-8">
