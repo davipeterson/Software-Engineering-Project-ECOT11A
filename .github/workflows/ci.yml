@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://usuario:senha@localhost:5432/erp
+      DIRECT_URL: postgresql://usuario:senha@localhost:5432/erp
+      JWT_SECRET: segredo-falso-apenas-para-a-ci-com-tamanho-suficiente
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx next typegen
+      - name: Verificar tipos
+        run: npx tsc --noEmit
+      - name: Testes
+        run: npm test
+      - name: Build
+        run: npm run build
