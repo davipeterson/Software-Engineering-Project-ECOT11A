@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// O proxy já manda quem não tem sessão para /login.
+// O proxy já manda cada usuário para a página inicial do seu setor.
 export default function Home() {
-  redirect("/estoque");
+  redirect("/login");
 }
