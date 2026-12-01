@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { prisma } from "@/server/db";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import type { Perfil, Sessao } from "@/server/auth/jwt";
-import { QUANTIDADE_MAXIMA, quantidadeSchema } from "./EstoqueService";
+import { registrarAuditorias } from "./AuditoriaService";
+import { QUANTIDADE_MAXIMA, calcularNovoSaldo, quantidadeSchema } from "./EstoqueService";
 import { ErroNegocio, mensagemDeErro, type Resultado } from "./erros";
 
 export type StatusPedido = "EM_ELABORACAO" | "RASCUNHO" | "EM_VALIDACAO" | "CONFIRMADO" | "CANCELADO";
@@ -240,4 +241,117 @@ export async function obterPedido(usuario: Sessao, id: number): Promise<PedidoDe
       saldoAtual: i.produto.quantidadeAtual,
     })),
   };
+}
+
+export type ErrosItens = Record<number, string>;
+
+export class ErroConfirmacao extends ErroNegocio {
+  constructor(readonly itens: ErrosItens) {
+    super("O pedido não foi confirmado. Corrija os itens indicados; ele continua como rascunho.");
+    this.name = "ErroConfirmacao";
+  }
+}
+
+type ItemParaConfirmar = { id: number; produtoId: number; quantidade: number };
+type SaldoProduto = { id: number; quantidadeAtual: number; ativo: boolean };
+
+// RN001: todos os itens precisam ter saldo no momento da confirmação. Retorna o erro de cada item.
+export function verificarSaldos(itens: ItemParaConfirmar[], produtos: SaldoProduto[]): ErrosItens {
+  const porId = new Map(produtos.map((p) => [p.id, p]));
+  const erros: ErrosItens = {};
+  for (const item of itens) {
+    const produto = porId.get(item.produtoId);
+    if (!produto || !produto.ativo) {
+      erros[item.id] = "Produto indisponível.";
+    } else if (produto.quantidadeAtual < item.quantidade) {
+      erros[item.id] =
+        produto.quantidadeAtual === 0
+          ? "Produto indisponível (sem saldo)."
+          : `Saldo insuficiente: disponível ${produto.quantidadeAtual}, no pedido ${item.quantidade}.`;
+    }
+  }
+  return erros;
+}
+
+export type ResultadoConfirmacao = { ok: true } | { ok: false; erro: string; errosItens?: ErrosItens };
+
+// Baixa automática em UMA transação: bloqueia pedido e produtos (FOR UPDATE), valida o saldo,
+// desconta, grava as movimentações e os logs e confirma. Qualquer falha desfaz tudo e o pedido
+// continua como rascunho.
+export async function confirmarPedido(usuario: Sessao, pedidoIdEntrada: unknown): Promise<ResultadoConfirmacao> {
+  if (!podeVender(usuario.perfil)) return SEM_PERMISSAO;
+  const id = idSchema.safeParse(pedidoIdEntrada);
+  if (!id.success) return { ok: false, erro: "Pedido não encontrado." };
+  const pedidoId = id.data;
+
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const linhas = await tx.$queryRaw<PedidoBase[]>`
+          SELECT "id", "usuarioId", "status" FROM "PedidoVenda" WHERE "id" = ${pedidoId} FOR UPDATE`;
+        const pedido = verificarAcesso(usuario, linhas[0] ?? null);
+        verificarEditavel(pedido);
+
+        const itens = await tx.itemPedido.findMany({ where: { pedidoId }, orderBy: { produtoId: "asc" } });
+        if (itens.length === 0) throw new ErroNegocio("Adicione ao menos um item antes de confirmar.");
+
+        // Bloqueio sempre na mesma ordem (id crescente) para evitar deadlock entre confirmações.
+        const ids = itens.map((i) => i.produtoId);
+        const produtos = await tx.$queryRaw<SaldoProduto[]>`
+          SELECT "id", "quantidadeAtual", "ativo" FROM "Produto"
+          WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR UPDATE`;
+
+        const erros = verificarSaldos(itens, produtos);
+        if (Object.keys(erros).length > 0) throw new ErroConfirmacao(erros);
+
+        const saldoAnterior = new Map(produtos.map((p) => [p.id, p.quantidadeAtual]));
+        const baixas = itens.map((i) => {
+          const anterior = saldoAnterior.get(i.produtoId)!;
+          return { ...i, anterior, novo: calcularNovoSaldo(anterior, "SAIDA_VENDA", i.quantidade) };
+        });
+
+        const valores = Prisma.join(baixas.map((b) => Prisma.sql`(${b.produtoId}::int, ${b.novo}::int)`));
+        await tx.$executeRaw`
+          UPDATE "Produto" AS p SET "quantidadeAtual" = v.q
+          FROM (VALUES ${valores}) AS v(id, q) WHERE p."id" = v.id`;
+
+        await tx.movimentacaoEstoque.createMany({
+          data: baixas.map((b) => ({
+            tipo: "SAIDA_VENDA" as const,
+            quantidade: b.quantidade,
+            justificativa: `Pedido nº ${pedidoId}`,
+            produtoId: b.produtoId,
+            usuarioId: usuario.id,
+          })),
+        });
+
+        const valorTotal = calcularTotal(itens);
+        await tx.pedidoVenda.update({ where: { id: pedidoId }, data: { status: "CONFIRMADO", valorTotal } });
+
+        await registrarAuditorias(tx, [
+          ...baixas.map((b) => ({
+            entidade: "Produto",
+            entidadeId: b.produtoId,
+            acao: "SAIDA_VENDA",
+            valorAnterior: { quantidadeAtual: b.anterior },
+            valorNovo: { quantidadeAtual: b.novo, quantidade: b.quantidade, pedidoId },
+            usuarioId: usuario.id,
+          })),
+          {
+            entidade: "PedidoVenda",
+            entidadeId: pedidoId,
+            acao: "CONFIRMAR",
+            valorAnterior: { status: pedido.status },
+            valorNovo: { status: "CONFIRMADO", valorTotal },
+            usuarioId: usuario.id,
+          },
+        ]);
+      },
+      { timeout: 10_000 },
+    );
+    return { ok: true };
+  } catch (erro) {
+    if (erro instanceof ErroConfirmacao) return { ok: false, erro: erro.message, errosItens: erro.itens };
+    return falha(erro, "Não foi possível confirmar o pedido. Ele continua como rascunho.");
+  }
 }
