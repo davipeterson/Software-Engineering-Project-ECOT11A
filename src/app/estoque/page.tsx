@@ -1,20 +1,55 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Cabecalho } from "@/app/_componentes/Cabecalho";
-import { estiloCelula, estiloTabela, estiloTextoSecundario } from "@/app/_componentes/estilos";
+import Link from "next/link";
+import {
+  estiloAlerta,
+  estiloCelula,
+  estiloLink,
+  estiloLinkAlerta,
+  estiloLinhaAlerta,
+  estiloSelo,
+  estiloTabela,
+  estiloTextoSecundario,
+} from "@/app/_componentes/estilos";
+import { moeda } from "@/app/_componentes/formatos";
 import { obterSessao } from "@/server/auth/sessao";
-import { listarProdutos, podeMovimentarEstoque } from "@/server/services/EstoqueService";
+import {
+  estaAbaixoDoMinimo,
+  listarProdutos,
+  podeMovimentarEstoque,
+  produtosAbaixoDoMinimo,
+} from "@/server/services/EstoqueService";
 import { FormMovimentacao } from "./FormMovimentacao";
-
-const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 async function ConteudoEstoque() {
   const sessao = await obterSessao();
   if (!sessao) redirect("/login");
   const produtos = await listarProdutos();
+  const emAlerta = produtosAbaixoDoMinimo(produtos);
 
   return (
     <>
+      {emAlerta.length > 0 && (
+        <section role="alert" aria-labelledby="titulo-alerta" className={`mt-6 ${estiloAlerta}`}>
+          <h2 id="titulo-alerta" className="font-semibold">
+            {emAlerta.length === 1
+              ? "1 produto está no estoque mínimo ou abaixo dele"
+              : `${emAlerta.length} produtos estão no estoque mínimo ou abaixo dele`}
+          </h2>
+          <ul className="mt-2 list-disc pl-5">
+            {emAlerta.map((p) => (
+              <li key={p.id}>
+                <Link href={`/estoque/${p.id}`} className={estiloLinkAlerta}>
+                  {p.codigo} {p.nome}
+                </Link>
+                : saldo {p.quantidadeAtual}, mínimo {p.quantidadeMinima}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="titulo-produtos" className="mt-8">
         <h2 id="titulo-produtos" className="mb-3 text-lg font-semibold">
           Produtos
@@ -35,16 +70,26 @@ async function ConteudoEstoque() {
                 </tr>
               </thead>
               <tbody>
-                {produtos.map((p) => (
-                  <tr key={p.id}>
-                    <td className={estiloCelula}>{p.codigo}</td>
-                    <td className={estiloCelula}>{p.nome}</td>
-                    <td className={estiloCelula}>{p.categoria}</td>
-                    <td className={`${estiloCelula} text-right`}>{p.quantidadeAtual}</td>
-                    <td className={`${estiloCelula} text-right`}>{p.quantidadeMinima}</td>
-                    <td className={`${estiloCelula} text-right`}>{moeda.format(p.preco)}</td>
-                  </tr>
-                ))}
+                {produtos.map((p) => {
+                  const alerta = estaAbaixoDoMinimo(p);
+                  return (
+                    <tr key={p.id} className={alerta ? estiloLinhaAlerta : undefined}>
+                      <td className={estiloCelula}>{p.codigo}</td>
+                      <td className={estiloCelula}>
+                        <Link href={`/estoque/${p.id}`} className={alerta ? estiloLinkAlerta : estiloLink}>
+                          {p.nome}
+                        </Link>
+                        {alerta && (
+                          <span className={estiloSelo}>{p.quantidadeAtual === 0 ? "Sem saldo" : "Abaixo do mínimo"}</span>
+                        )}
+                      </td>
+                      <td className={estiloCelula}>{p.categoria}</td>
+                      <td className={`${estiloCelula} text-right`}>{p.quantidadeAtual}</td>
+                      <td className={`${estiloCelula} text-right`}>{p.quantidadeMinima}</td>
+                      <td className={`${estiloCelula} text-right`}>{moeda.format(p.preco)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

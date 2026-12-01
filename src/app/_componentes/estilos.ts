@@ -11,3 +11,10 @@ export const estiloSucesso = "rounded bg-green-50 px-3 py-2 text-sm text-green-9
 export const estiloTextoSecundario = "text-sm text-zinc-700 dark:text-zinc-300";
 export const estiloTabela = "w-full border-collapse text-left text-sm";
 export const estiloCelula = "border-b border-zinc-300 px-2 py-2 dark:border-zinc-700";
+export const estiloAlerta =
+  "rounded border border-amber-700 bg-amber-100 px-4 py-3 text-amber-950 dark:border-amber-400 dark:bg-amber-950 dark:text-amber-50";
+export const estiloLinhaAlerta = "bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-50";
+export const estiloLink = "font-medium text-blue-800 underline dark:text-blue-300";
+export const estiloLinkAlerta = "font-medium underline";
+export const estiloSelo =
+  "ml-2 inline-block rounded bg-amber-950 px-1.5 py-0.5 text-xs font-semibold text-amber-50 dark:bg-amber-100 dark:text-amber-950";
