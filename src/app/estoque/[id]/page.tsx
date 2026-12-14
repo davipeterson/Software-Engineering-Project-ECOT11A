@@ -11,7 +11,13 @@ import {
 } from "@/app/_componentes/estilos";
 import { NOME_MOVIMENTACAO, dataHora, moeda } from "@/app/_componentes/formatos";
 import { obterSessao } from "@/server/auth/sessao";
-import { estaAbaixoDoMinimo, obterProduto, podeGerenciarProdutos } from "@/server/services/EstoqueService";
+import {
+  estaAbaixoDoMinimo,
+  obterProduto,
+  podeGerenciarProdutos,
+  podeMovimentarEstoque,
+} from "@/server/services/EstoqueService";
+import { FormMovimentacao } from "../FormMovimentacao";
 
 async function DetalheProduto({ params }: { params: Promise<{ id: string }> }) {
   const sessao = await obterSessao();
@@ -55,6 +61,15 @@ async function DetalheProduto({ params }: { params: Promise<{ id: string }> }) {
           <dd className="font-medium">{moeda.format(produto.preco)}</dd>
         </div>
       </dl>
+
+      {podeMovimentarEstoque(sessao.perfil) && (
+        <section aria-labelledby="titulo-movimentacao" className="mt-8">
+          <h3 id="titulo-movimentacao" className="mb-3 text-lg font-semibold">
+            Entrada e saída
+          </h3>
+          <FormMovimentacao produtoId={produto.id} />
+        </section>
+      )}
 
       <section aria-labelledby="titulo-historico" className="mt-8">
         <h3 id="titulo-historico" className="mb-3 text-lg font-semibold">

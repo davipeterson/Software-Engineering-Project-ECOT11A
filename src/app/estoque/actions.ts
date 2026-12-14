@@ -26,6 +26,7 @@ export async function movimentar(estado: EstadoMovimentacao, formData: FormData)
   if (!resultado.ok) return { erro: resultado.erro, versao: estado.versao };
 
   revalidatePath("/estoque");
+  revalidatePath(`/estoque/${Number(formData.get("produtoId"))}`);
   return { sucesso: `Movimentação registrada. Novo saldo: ${resultado.saldo}.`, versao: estado.versao + 1 };
 }
 

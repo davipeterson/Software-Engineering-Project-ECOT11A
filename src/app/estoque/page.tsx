@@ -22,7 +22,6 @@ import {
   podeGerenciarProdutos,
   podeMovimentarEstoque,
 } from "@/server/services/EstoqueService";
-import { FormMovimentacao } from "./FormMovimentacao";
 
 function linkPagina(pagina: number) {
   return pagina <= 1 ? "/estoque" : `/estoque?pagina=${pagina}`;
@@ -148,9 +147,9 @@ async function ConteudoEstoque({ searchParams }: { searchParams: Promise<Record<
           Entrada e saída
         </h2>
         {podeMovimentarEstoque(sessao.perfil) ? (
-          <FormMovimentacao
-            produtos={produtos.map(({ id, codigo, nome, quantidadeAtual }) => ({ id, codigo, nome, quantidadeAtual }))}
-          />
+          <p className={estiloTextoSecundario}>
+            Para registrar uma entrada ou saída, abra o produto pelo nome na lista acima.
+          </p>
         ) : (
           <p className={estiloTextoSecundario}>Seu perfil pode apenas consultar os saldos.</p>
         )}

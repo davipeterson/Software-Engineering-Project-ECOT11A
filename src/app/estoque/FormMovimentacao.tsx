@@ -4,27 +4,14 @@ import { useActionState, useState } from "react";
 import { movimentar, type EstadoMovimentacao } from "./actions";
 import { estiloBotao, estiloCampo, estiloErro, estiloRotulo, estiloSucesso } from "@/app/_componentes/estilos";
 
-type Opcao = { id: number; codigo: string; nome: string; quantidadeAtual: number };
-
-export function FormMovimentacao({ produtos }: { produtos: Opcao[] }) {
+// Aberto no detalhe do produto: o produto já está escolhido, sem lista para carregar.
+export function FormMovimentacao({ produtoId }: { produtoId: number }) {
   const [estado, acao, pendente] = useActionState<EstadoMovimentacao, FormData>(movimentar, { versao: 0 });
   const [tipo, setTipo] = useState("ENTRADA");
 
   return (
     <form key={estado.versao} action={acao} className="grid gap-4 sm:grid-cols-2">
-      <label className={estiloRotulo}>
-        Produto
-        <select name="produtoId" required className={estiloCampo} defaultValue="">
-          <option value="" disabled>
-            Selecione
-          </option>
-          {produtos.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.codigo} {p.nome} (saldo {p.quantidadeAtual})
-            </option>
-          ))}
-        </select>
-      </label>
+      <input type="hidden" name="produtoId" value={produtoId} />
       <label className={estiloRotulo}>
         Tipo
         <select name="tipo" className={estiloCampo} value={tipo} onChange={(e) => setTipo(e.target.value)}>
