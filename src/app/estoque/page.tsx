@@ -17,27 +17,59 @@ import { moeda } from "@/app/_componentes/formatos";
 import { obterSessao } from "@/server/auth/sessao";
 import {
   estaAbaixoDoMinimo,
-  listarProdutos,
+  listarProdutosEmAlerta,
+  listarProdutosPaginados,
   podeGerenciarProdutos,
   podeMovimentarEstoque,
-  produtosAbaixoDoMinimo,
 } from "@/server/services/EstoqueService";
 import { FormMovimentacao } from "./FormMovimentacao";
 
-async function ConteudoEstoque() {
+function linkPagina(pagina: number) {
+  return pagina <= 1 ? "/estoque" : `/estoque?pagina=${pagina}`;
+}
+
+function NavegacaoPaginas({ pagina, totalPaginas, total }: { pagina: number; totalPaginas: number; total: number }) {
+  return (
+    <nav aria-label="Páginas de produtos" className="mt-4 flex flex-wrap items-center gap-4">
+      {pagina > 1 ? (
+        <Link href={linkPagina(pagina - 1)} className={estiloLink} rel="prev">
+          Anterior
+        </Link>
+      ) : (
+        <span className={estiloTextoSecundario}>Anterior</span>
+      )}
+      <span className={estiloTextoSecundario}>
+        Página {pagina} de {totalPaginas} ({total === 1 ? "1 produto" : `${total} produtos`})
+      </span>
+      {pagina < totalPaginas ? (
+        <Link href={linkPagina(pagina + 1)} className={estiloLink} rel="next">
+          Próxima
+        </Link>
+      ) : (
+        <span className={estiloTextoSecundario}>Próxima</span>
+      )}
+    </nav>
+  );
+}
+
+async function ConteudoEstoque({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sessao = await obterSessao();
   if (!sessao) redirect("/login");
-  const produtos = await listarProdutos();
-  const emAlerta = produtosAbaixoDoMinimo(produtos);
+  const { pagina: paginaPedida } = await searchParams;
+  const [{ produtos, pagina, totalPaginas, total }, alerta] = await Promise.all([
+    listarProdutosPaginados(paginaPedida),
+    listarProdutosEmAlerta(),
+  ]);
+  const emAlerta = alerta.produtos;
 
   return (
     <>
-      {emAlerta.length > 0 && (
+      {alerta.total > 0 && (
         <section role="alert" aria-labelledby="titulo-alerta" className={`mt-6 ${estiloAlerta}`}>
           <h2 id="titulo-alerta" className="font-semibold">
-            {emAlerta.length === 1
+            {alerta.total === 1
               ? "1 produto está no estoque mínimo ou abaixo dele"
-              : `${emAlerta.length} produtos estão no estoque mínimo ou abaixo dele`}
+              : `${alerta.total} produtos estão no estoque mínimo ou abaixo dele`}
           </h2>
           <ul className="mt-2 list-disc pl-5">
             {emAlerta.map((p) => (
@@ -49,6 +81,11 @@ async function ConteudoEstoque() {
               </li>
             ))}
           </ul>
+          {alerta.total > emAlerta.length && (
+            <p className="mt-2">
+              Mostrando {emAlerta.length} de {alerta.total}. Os demais aparecem em destaque na lista abaixo.
+            </p>
+          )}
         </section>
       )}
 
@@ -63,7 +100,7 @@ async function ConteudoEstoque() {
             </Link>
           )}
         </div>
-        {produtos.length === 0 ? (
+        {total === 0 ? (
           <p className={estiloTextoSecundario}>Nenhum produto cadastrado.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -101,6 +138,7 @@ async function ConteudoEstoque() {
                 })}
               </tbody>
             </table>
+            <NavegacaoPaginas pagina={pagina} totalPaginas={totalPaginas} total={total} />
           </div>
         )}
       </section>
@@ -121,12 +159,12 @@ async function ConteudoEstoque() {
   );
 }
 
-export default function EstoquePage() {
+export default function EstoquePage({ searchParams }: PageProps<"/estoque">) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8">
       <Cabecalho titulo="Estoque" />
       <Suspense fallback={<p className={`mt-8 ${estiloTextoSecundario}`}>Carregando produtos...</p>}>
-        <ConteudoEstoque />
+        <ConteudoEstoque searchParams={searchParams} />
       </Suspense>
     </main>
   );
