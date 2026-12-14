@@ -7,7 +7,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/unit/**/*.test.ts"],
     env: { JWT_SECRET: "segredo-de-teste-com-tamanho-suficiente" },
   },
 });

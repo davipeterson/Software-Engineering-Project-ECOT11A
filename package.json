@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integracao": "vitest run --config vitest.integracao.config.mts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
