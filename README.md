@@ -19,7 +19,7 @@ O que já funciona:
 - **Auditoria**: toda alteração de estoque e de cadastro gera um registro com usuário, data e hora, valor anterior e valor novo.
 - **Meu perfil**: edição do nome e troca de senha.
 
-Financeiro, RH, Painel da Diretoria e LGPD entram nas próximas entregas; por enquanto essas páginas só exibem o título.
+Financeiro, RH, Painel da Diretoria e LGPD não foram implementados nesta versão; essas páginas só exibem o título.
 
 ## Usuários de teste
 
