@@ -31,7 +31,11 @@ export async function limparPorPrefixo(
   }
 
   const whereProduto = { codigo: { startsWith: prefixo } };
-  const produtos = await prisma.produto.findMany({ where: whereProduto, select: { id: true, codigo: true } });
+  const produtos = await prisma.produto.findMany({
+    where: whereProduto,
+    orderBy: { codigo: "asc" },
+    select: { id: true, codigo: true },
+  });
   const fora = produtos.filter((p) => !p.codigo.startsWith(prefixo) || CODIGO_SEED.test(p.codigo));
   if (fora.length > 0) throw new Error(`O filtro pegou códigos fora do prefixo: ${fora.map((p) => p.codigo).join(", ")}`);
 
