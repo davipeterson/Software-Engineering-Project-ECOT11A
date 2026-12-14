@@ -25,7 +25,7 @@ O resultado atual é o de cada tipo de verificação abaixo:
 - **Automatizado:** teste do Vitest, pelo nome (`arquivo > grupo > teste`). Todos passaram na execução acima.
 - **Produção (leitura):** conferido em https://erp-ecot11a.vercel.app em 30/11/2026, com login dos usuários de teste e apenas requisições de leitura. Exceção: um POST que o proxy recusa antes de chegar à aplicação.
 - **Service no banco:** conferido em 30/11/2026 chamando os services diretamente, com o banco configurado no `.env` local, durante o desenvolvimento das tarefas T03 a T06. Os dados de teste foram desfeitos depois, e o saldo do P007 foi restaurado com uma entrada de ajuste.
-- **Manual no navegador:** o passo a passo pelas telas. Ainda **pendente** nos casos que gravam dados, porque esta rodada não podia alterar o banco de produção. Deve ser executado em um ambiente de teste ou com autorização para gravar.
+- **Manual no navegador:** o passo a passo pelas telas. Nos casos que gravam dados, os passos manuais ainda não foram executados.
 
 ## RS001: registro de movimentação de estoque
 
@@ -63,7 +63,7 @@ O resultado atual é o de cada tipo de verificação abaixo:
 
 ## Pendências
 
-1. Executar no navegador os passos manuais marcados como pendentes (CT01, CT02, CT09, CT12, CT14, CT16, CT17, CT23), em um ambiente de teste ou com autorização para gravar na produção.
+1. Executar no navegador os passos manuais ainda não executados (CT01, CT02, CT09, CT12, CT14, CT16, CT17, CT23).
 2. CT11: decidir sobre o rascunho da movimentação de estoque.
 3. Testes de integração com banco real para a transação de confirmação (CT19) e para a recuperação do rascunho (CT14).
 4. Medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`).
