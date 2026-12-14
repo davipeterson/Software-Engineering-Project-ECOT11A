@@ -64,9 +64,10 @@ export type ProdutoEstoque = {
   preco: number;
 };
 
-export async function listarProdutos(): Promise<ProdutoEstoque[]> {
-  const produtos = await prisma.produto.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } });
-  return produtos.map((p) => ({
+type LinhaProduto = Omit<ProdutoEstoque, "preco"> & { preco: { toString(): string } | number };
+
+function paraProdutoEstoque(p: LinhaProduto): ProdutoEstoque {
+  return {
     id: p.id,
     codigo: p.codigo,
     nome: p.nome,
@@ -74,7 +75,87 @@ export async function listarProdutos(): Promise<ProdutoEstoque[]> {
     quantidadeAtual: p.quantidadeAtual,
     quantidadeMinima: p.quantidadeMinima,
     preco: Number(p.preco),
-  }));
+  };
+}
+
+export async function listarProdutos(): Promise<ProdutoEstoque[]> {
+  const produtos = await prisma.produto.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } });
+  return produtos.map(paraProdutoEstoque);
+}
+
+// Nome e depois id: a ordem não muda entre páginas mesmo com nomes repetidos.
+const ORDEM_ESTAVEL = [{ nome: "asc" as const }, { id: "asc" as const }];
+
+export const PRODUTOS_POR_PAGINA = 50;
+export const LIMITE_ALERTA = 20;
+export const LIMITE_BUSCA = 20;
+export const TAMANHO_MAXIMO_BUSCA = 60;
+
+// Valor de ?pagina=N: qualquer coisa que não seja inteiro positivo vira a página 1.
+export function normalizarPagina(valor: unknown): number {
+  const bruto = Array.isArray(valor) ? valor[0] : valor;
+  const n = typeof bruto === "string" && /^\d+$/.test(bruto.trim()) ? Number(bruto) : NaN;
+  return Number.isSafeInteger(n) && n >= 1 ? n : 1;
+}
+
+// Página além da última mostra a última; sem produtos, existe uma página vazia.
+export function calcularPaginacao(paginaPedida: number, total: number, porPagina = PRODUTOS_POR_PAGINA) {
+  const totalPaginas = Math.max(1, Math.ceil(total / porPagina));
+  const pagina = Math.min(Math.max(1, paginaPedida), totalPaginas);
+  return { pagina, totalPaginas, skip: (pagina - 1) * porPagina, take: porPagina };
+}
+
+export type PaginaProdutos = { produtos: ProdutoEstoque[]; pagina: number; totalPaginas: number; total: number };
+
+export async function listarProdutosPaginados(paginaPedida: unknown): Promise<PaginaProdutos> {
+  const where = { ativo: true };
+  const total = await prisma.produto.count({ where });
+  const { pagina, totalPaginas, skip, take } = calcularPaginacao(normalizarPagina(paginaPedida), total);
+  const linhas = await prisma.produto.findMany({ where, orderBy: ORDEM_ESTAVEL, skip, take });
+  return { produtos: linhas.map(paraProdutoEstoque), pagina, totalPaginas, total };
+}
+
+// Alerta de mínimo para todos os produtos ativos, não só os da página: a comparação
+// entre as duas colunas é feita no banco e a lista volta limitada.
+export async function listarProdutosEmAlerta(
+  limite = LIMITE_ALERTA,
+): Promise<{ produtos: ProdutoEstoque[]; total: number }> {
+  const where = { ativo: true, quantidadeAtual: { lte: prisma.produto.fields.quantidadeMinima } };
+  const [total, linhas] = await Promise.all([
+    prisma.produto.count({ where }),
+    prisma.produto.findMany({ where, orderBy: ORDEM_ESTAVEL, take: limite }),
+  ]);
+  return { produtos: linhas.map(paraProdutoEstoque), total };
+}
+
+export function normalizarBusca(valor: unknown): string {
+  const bruto = Array.isArray(valor) ? valor[0] : valor;
+  return typeof bruto === "string" ? bruto.trim().slice(0, TAMANHO_MAXIMO_BUSCA) : "";
+}
+
+// Busca por código ou nome, parametrizada pelo Prisma e limitada. Sem termo, devolve
+// os primeiros produtos em ordem de nome. Produtos sem saldo também voltam, para a
+// tela mostrá-los como indisponíveis (RN003).
+export async function buscarProdutos(
+  termo: unknown,
+  limite = LIMITE_BUSCA,
+): Promise<{ produtos: ProdutoEstoque[]; haMais: boolean }> {
+  const t = normalizarBusca(termo);
+  const linhas = await prisma.produto.findMany({
+    where: {
+      ativo: true,
+      ...(t && {
+        OR: [
+          { codigo: { contains: t, mode: "insensitive" as const } },
+          { nome: { contains: t, mode: "insensitive" as const } },
+        ],
+      }),
+    },
+    orderBy: ORDEM_ESTAVEL,
+    // Um a mais só para saber se a lista foi cortada.
+    take: limite + 1,
+  });
+  return { produtos: linhas.slice(0, limite).map(paraProdutoEstoque), haMais: linhas.length > limite };
 }
 
 export function produtosAbaixoDoMinimo<T extends { quantidadeAtual: number; quantidadeMinima: number }>(
