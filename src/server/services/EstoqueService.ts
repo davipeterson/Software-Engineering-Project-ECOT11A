@@ -78,11 +78,6 @@ function paraProdutoEstoque(p: LinhaProduto): ProdutoEstoque {
   };
 }
 
-export async function listarProdutos(): Promise<ProdutoEstoque[]> {
-  const produtos = await prisma.produto.findMany({ where: { ativo: true }, orderBy: { nome: "asc" } });
-  return produtos.map(paraProdutoEstoque);
-}
-
 // Nome e depois id: a ordem não muda entre páginas mesmo com nomes repetidos.
 const ORDEM_ESTAVEL = [{ nome: "asc" as const }, { id: "asc" as const }];
 

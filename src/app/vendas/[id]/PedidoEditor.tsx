@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import {
   confirmarAction,
   definirClienteAction,
@@ -28,6 +28,8 @@ type Props = {
   pedido: PedidoDetalhe;
   produtos: ProdutoOpcao[];
   clientes: { id: number; nome: string }[];
+  // Busca de produtos montada pela página no servidor.
+  buscaProdutos?: ReactNode;
 };
 
 function assinaturaDosItens(pedido: PedidoDetalhe) {
@@ -80,7 +82,7 @@ function BotaoRemover({ pedidoId, itemId, nome }: { pedidoId: number; itemId: nu
   );
 }
 
-export function PedidoEditor({ pedido, produtos, clientes }: Props) {
+export function PedidoEditor({ pedido, produtos, clientes, buscaProdutos }: Props) {
   const [confirmacao, confirmar, confirmando] = useActionState<EstadoConfirmacao, FormData>(confirmarAction, {});
   const assinatura = assinaturaDosItens(pedido);
   const errosItens = confirmacao.assinatura === assinatura ? (confirmacao.errosItens ?? {}) : {};
@@ -161,6 +163,7 @@ export function PedidoEditor({ pedido, produtos, clientes }: Props) {
           <h2 id="titulo-adicionar" className="mb-3 text-lg font-semibold">
             Adicionar item
           </h2>
+          {buscaProdutos}
           <FormItem pedidoId={pedido.id} produtos={produtos} />
         </section>
       )}
