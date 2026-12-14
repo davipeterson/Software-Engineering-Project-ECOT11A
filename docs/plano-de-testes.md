@@ -41,7 +41,7 @@ O resultado atual é o de cada tipo de verificação abaixo:
 | CT08 | E3 e RN002: usuário de outro setor tenta movimentar | Automatizado: `RN002 > VENDAS é barrado no service antes de tocar no banco`, `RN002 > só ESTOQUE e DIRETORIA podem movimentar` e `permissoes > VENDAS consulta o estoque, mas não envia dados para ele (RN002)`. Produção: VENDAS abre `/estoque` e tenta enviar dados. | Automatizado: passou. Produção: VENDAS vê os saldos sem o formulário ("Seu perfil pode apenas consultar os saldos."), e o POST em `/estoque` recebe 403. FINANCEIRO em `/estoque` vai para `/acesso-negado`. |
 | CT09 | E4: sessão expirada exige novo login | Automatizado: `jwt > expiração da sessão (RNF002.2) > aceita o token antes de 30 min e rejeita depois` e `token de sessão > rejeita token ausente ou adulterado`. Produção: requisição com cookie inválido e sem cookie. Manual: ficar 30 min sem atividade e recarregar. | Automatizado: passou. Produção: cookie inválido e ausência de cookie redirecionam para `/login`. Manual (espera de 30 min): pendente. |
 | CT10 | RNF001.2: toda movimentação gera log com usuário, data, hora e valores anterior e novo | Automatizado: `registrarMovimentacao > grava o log de auditoria com valor anterior e novo`; na saída recusada, o log não é gravado. | Automatizado: passou. Service no banco: dois registros em LogAuditoria com valor anterior e novo. |
-| CT11 | E2: queda de conexão no preenchimento guarda rascunho da movimentação | Não implementado. Só o pedido de venda tem rascunho; a movimentação de estoque é gravada de uma vez ao enviar o formulário. | **Não atende.** Precisa de decisão: implementar o rascunho da movimentação ou ajustar o cenário no documento. |
+| CT11 | E2: queda de conexão no preenchimento guarda rascunho da movimentação | Exceção E2 retirada do RS001. A movimentação tem poucos campos e é gravada em uma única ação ao enviar o formulário, então perder o preenchimento custa pouco, ao contrário do pedido de venda (CT14). | **Cenário ajustado, não se aplica.** |
 
 ## RS002: pedido de venda com baixa automática
 
@@ -64,6 +64,5 @@ O resultado atual é o de cada tipo de verificação abaixo:
 ## Pendências
 
 1. Executar no navegador os passos manuais ainda não executados (CT01, CT02, CT09, CT12, CT14, CT16, CT17, CT23).
-2. CT11: decidir sobre o rascunho da movimentação de estoque.
-3. Testes de integração com banco real para a transação de confirmação (CT19) e para a recuperação do rascunho (CT14).
-4. Medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`).
+2. Testes de integração com banco real para a transação de confirmação (CT19) e para a recuperação do rascunho (CT14).
+3. Medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`).
