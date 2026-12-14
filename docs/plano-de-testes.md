@@ -18,6 +18,17 @@ Comando: `npm test` (Vitest, testes de unidade em `tests/unit`, sem banco; o Pri
 | `permissoes.test.ts` | 7 | Tabela de permissões usada pelo proxy |
 | `jwt.test.ts` | 3 | Token de sessão e expiração em 30 minutos |
 
+### Testes de integração com o banco real
+
+Comando: `npm run test:integracao` (Vitest com `vitest.integracao.config.mts`, arquivos em `tests/integracao`, conexão `DIRECT_URL` do `.env`). Ficam fora do `npm test` e da integração contínua, que não têm banco. Cada arquivo cria só produtos com código `TESTE-` e pedidos feitos apenas com eles, e apaga tudo no fim (`scripts/limpeza-prefixo.ts`).
+
+**Resultado em 14/12/2026, contra o banco de produção: 2 arquivos, 10 testes, todos passando.** Depois de cada execução, o banco voltou às mesmas contagens de antes.
+
+| Arquivo | Testes | O que cobre |
+|---|---|---|
+| `tests/integracao/estoque.test.ts` | 5 | Alerta de mínimo com a comparação entre colunas no banco (abaixo e igual entram, acima não, contagem bate) e paginação com ordem estável entre páginas |
+| `tests/integracao/pedido.test.ts` | 5 | CT19 (falha real no meio da confirmação), RN001 com dois pedidos disputando a última unidade (3 rodadas) e CT14 |
+
 ## Como ler a coluna "Resultado atual"
 
 O resultado atual é o de cada tipo de verificação abaixo:
@@ -49,12 +60,12 @@ O resultado atual é o de cada tipo de verificação abaixo:
 |---|---|---|---|
 | CT12 | Fluxo principal: VENDAS cria o pedido, confirma e o estoque diminui sozinho | Automatizado: `confirmarPedido > baixa o estoque, grava movimentações e logs e confirma o pedido`. Manual: entrar como vendas@erp.com, "Novo pedido", adicionar Mouse USB × 2, "Confirmar pedido" e conferir o saldo em `/estoque`. | Automatizado: passou. Service no banco: pedido nº 1 confirmado e P007 de 6 para 4 (depois restaurado para 6). Manual: pendente. |
 | CT13 | Rascunho criado automaticamente ao adicionar o primeiro item | Automatizado: `adicionarItem (rascunho automático) > cria o rascunho no primeiro item` e `soma a quantidade quando o produto já está no pedido`. | Automatizado: passou. Service no banco: pedido criado como RASCUNHO no 1º item. |
-| CT14 | E2 e RNF002.3: rascunho volta no próximo login, com os itens | Service no banco: `obterRascunhoAtual` devolve o rascunho aberto. Manual: adicionar itens, sair, entrar de novo e abrir "Continuar pedido em rascunho". | Service no banco: rascunho recuperado com os itens. Manual: pendente. Sem teste automatizado próprio. |
+| CT14 | E2 e RNF002.3: rascunho volta no próximo login, com os itens | Integração: `pedido.test.ts > CT14: rascunho volta no próximo login, com os itens` (rascunho com 2 itens; `obterRascunhoAtual` com uma sessão montada de novo a partir do banco). Manual: adicionar itens, sair, entrar de novo e abrir "Continuar pedido em rascunho". | Integração em 14/12/2026: passou. O rascunho certo voltou, como RASCUNHO e editável, com os 2 itens, as quantidades e o total. Manual: pendente. |
 | CT15 | A1 e RN003: produto com estoque zerado aparece indisponível e não pode ser adicionado | Automatizado: `RN003 > rejeita produto com saldo zero` e `adicionarItem > não adiciona produto com saldo zero (RN003)`. Produção: lista de produtos em `/vendas/novo`. | Automatizado: passou. Produção: o Toner (P005) aparece como "(indisponível)" e desabilitado. Service no banco: inclusão recusada com "Toner para impressora laser está indisponível (sem saldo)." |
 | CT16 | E1 e RN001: estoque insuficiente não confirma e o pedido continua RASCUNHO | Automatizado: `confirmarPedido > não confirma se um item não tem saldo: nada é gravado e o erro vem no item` e `RN001: verificarSaldos > aponta o erro em cada item sem saldo suficiente`. Manual: pedido com Caneta × 9999 e "Confirmar pedido". | Automatizado: passou. Service no banco: confirmação recusada, pedido em RASCUNHO e saldos de P001 e P002 inalterados. Manual: pendente. |
 | CT17 | RNF002.4: mensagem clara junto ao item com problema | Automatizado: o erro volta indexado pelo item (`errosItens`) no teste do CT16. Manual: conferir a mensagem na linha do item e que ela some ao alterar o pedido. | Automatizado: passou. Manual (exibição na tela): pendente. |
 | CT18 | E3: quantidade vazia, zero ou negativa no item não é adicionada | Automatizado: `adicionarItem > rejeita quantidade zero, vazia ou negativa`. Produção: o campo de quantidade em `/vendas/novo` tem mínimo 1. | Automatizado: passou. Produção: campo com `min="1"`. |
-| CT19 | Falha no meio da confirmação desfaz tudo | Automatizado: `confirmarPedido > propaga falha do banco para a transação desfazer tudo` (falha simulada ao gravar as movimentações). | Automatizado: passou. O desfazer real depende do Postgres; o teste de integração com banco está pendente. |
+| CT19 | Falha no meio da confirmação desfaz tudo | Automatizado: `confirmarPedido > propaga falha do banco para a transação desfazer tudo` (falha simulada ao gravar as movimentações). Integração: `pedido.test.ts > CT19: falha no meio da confirmação desfaz tudo`, com a transação real e a gravação das movimentações falhando depois do UPDATE dos saldos. | Automatizado: passou. Integração em 14/12/2026: passou. No banco, os saldos ficaram iguais, o pedido continuou RASCUNHO e nenhuma movimentação nem log foi criado. Sem a falha, o mesmo pedido confirmou em seguida. |
 | CT20 | Confirmação bloqueia as linhas do pedido e dos produtos | Automatizado: `confirmarPedido > bloqueia as linhas do pedido e dos produtos com FOR UPDATE`. | Automatizado: passou. |
 | CT21 | Pedido já confirmado não é confirmado nem alterado de novo | Automatizado: `confirmarPedido > recusa pedido já confirmado e pedido de outro vendedor` e `adicionarItem > não altera pedido já confirmado`. | Automatizado: passou. Service no banco: nova confirmação do pedido nº 1 recusada. |
 | CT22 | RNF002.2: só Vendas (e a Diretoria) confirmam pedidos; outros setores são barrados | Automatizado: `confirmarPedido > ESTOQUE não confirma pedido`, `adicionarItem > ESTOQUE não registra pedido` e `permissoes > ESTOQUE movimenta o estoque e não abre Vendas`. Produção: ESTOQUE abre `/vendas`. | Automatizado: passou. Produção: ESTOQUE em `/vendas` vai para `/acesso-negado`. |
@@ -64,5 +75,5 @@ O resultado atual é o de cada tipo de verificação abaixo:
 ## Pendências
 
 1. Executar no navegador os passos manuais ainda não executados (CT01, CT02, CT09, CT12, CT14, CT16, CT17, CT23).
-2. Testes de integração com banco real para a transação de confirmação (CT19) e para a recuperação do rascunho (CT14).
-3. Medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`).
+
+Resolvidos em 14/12/2026: os testes de integração com banco real do CT19 e do CT14 (acima) e as medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`, seção "Medição com volume").
