@@ -43,3 +43,9 @@ next-env.d.ts
 
 # prisma client gerado
 /src/generated/prisma
+
+# testes de ponta a ponta (Playwright)
+/e2e-resultados/
+/playwright-report/
+/test-results/
+/blob-report/

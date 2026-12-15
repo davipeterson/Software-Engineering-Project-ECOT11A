@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Testes de ponta a ponta (Playwright) e seus artefatos ficam fora do lint.
+    "e2e/**",
+    "e2e-resultados/**",
+    "playwright.config.ts",
   ]),
 ]);
 
