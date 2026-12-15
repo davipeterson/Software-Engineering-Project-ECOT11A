@@ -43,15 +43,16 @@ Script: `scripts/medir-desempenho.mjs` (executar com `node scripts/medir-desempe
 
 - **Partida a frio.** A primeira requisição de cada rota levou de 295 ms a 1.128 ms. Na execução 1, o login levou 3,9 s, provavelmente porque incluiu a partida da função, o banco do Neon saindo da suspensão e o cálculo do bcrypt. Na execução 2, levou 0,7 s. O briefing já prevê essa demora após 5 minutos sem uso.
 - **Pico isolado.** Na execução 1, uma das 20 requisições de `/estoque` levou 2.065 ms. Ela ficou fora do P95 (465 ms) e não se repetiu na execução 2.
-- **Não é teste de carga.** As requisições são sequenciais, de um único cliente. O RNF001.1 pede um teste de carga com 10.000 produtos.
+- **Não é teste de carga.** As requisições são sequenciais, de um único cliente: medem o tempo de resposta de cada tela, não vários usuários ao mesmo tempo. Nesta data havia 8 produtos; o volume de 10.000 produtos foi medido em 14/12/2026, do mesmo jeito (seção "Medição com volume").
 
-## Pendências para fechar os RNFs de desempenho
+## Pendências de 30/11/2026 e como foram resolvidas
 
-As duas pendências abaixo, registradas em 30/11/2026, foram resolvidas em 14/12/2026: a paginação de `/estoque` e a busca limitada de Vendas entraram na issue #13, e as medições estão em "Medição com volume (14/12/2026)". A medição foi feita no banco de produção, com dados de prefixo `PERF-` apagados no fim, em vez de um branch do Neon.
+Na medição de 30/11/2026 ficaram duas pendências, ambas resolvidas em 14/12/2026:
 
-1. **RNF001.1 com 10.000 produtos.** Criar um branch de banco no Neon, cadastrar 10.000 produtos nele, apontar um deploy de pré-visualização para esse branch e rodar o script com `BASE_URL` desse deploy, sem tocar no banco de produção.
-   Há um risco conhecido: hoje `/estoque` lista todos os produtos na tabela e também no seletor do formulário de movimentação, sem paginação. Com 10.000 produtos a página fica grande e pode passar de 2 s. O mais provável é que seja preciso paginar ou buscar antes desse teste.
-2. **RNF002.1 com 50 itens.** No mesmo branch, criar pedidos de 50 itens e medir o tempo de `confirmarPedido`. O número de consultas da confirmação não cresce com a quantidade de itens: são duas leituras com bloqueio, uma leitura dos itens, um único `UPDATE` com todos os saldos, dois `createMany` e uma atualização do pedido. Por isso a expectativa é ficar bem abaixo de 3 s, mas isso ainda precisa ser medido.
+1. **RNF001.1 com 10.000 produtos.** Na época, `/estoque` listava todos os produtos na tabela e no seletor do formulário de movimentação, o que podia passar de 2 s com 10.000 produtos. A tabela passou a ser paginada (50 por página), o alerta ganhou consulta própria e limitada, a movimentação foi para o detalhe do produto e Vendas passou a buscar no máximo 20 produtos (issue #13). Depois disso, a medição com 10.008 produtos deu P95 entre 517 ms e 540 ms.
+2. **RNF002.1 com 50 itens.** Medido com 12 pedidos de 50 itens: P95 de 144 ms na confirmação.
+
+O plano inicial era medir em um branch de banco do Neon. A medição foi feita no próprio banco de produção, com dados de código `PERF-` apagados no fim (detalhes na seção abaixo).
 
 ## Medição com volume (14/12/2026)
 
