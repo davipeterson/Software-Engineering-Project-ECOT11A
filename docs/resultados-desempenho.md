@@ -41,33 +41,31 @@ Script: `scripts/medir-desempenho.mjs` (executar com `node scripts/medir-desempe
 
 ## Observações
 
-- **Partida a frio.** A primeira requisição de cada rota levou de 295 ms a 1.128 ms. Na execução 1, o login levou 3,9 s, provavelmente porque incluiu a partida da função, o banco do Neon saindo da suspensão e o cálculo do bcrypt. Na execução 2, levou 0,7 s. O briefing já prevê essa demora após 5 minutos sem uso.
+- **Partida a frio.** A primeira requisição de cada rota levou de 295 ms a 1.128 ms. Na execução 1, o login levou 3,9 s, provavelmente porque incluiu a partida da função, o banco do Neon saindo da suspensão e o cálculo do bcrypt. Na execução 2, levou 0,7 s.
 - **Pico isolado.** Na execução 1, uma das 20 requisições de `/estoque` levou 2.065 ms. Ela ficou fora do P95 (465 ms) e não se repetiu na execução 2.
-- **Não é teste de carga.** As requisições são sequenciais, de um único cliente: medem o tempo de resposta de cada tela, não vários usuários ao mesmo tempo. Nesta data havia 8 produtos; o volume de 10.000 produtos foi medido em 14/12/2026, do mesmo jeito (seção "Medição com volume").
+- **Volume.** Nesta data havia 8 produtos. O volume de 10.000 produtos foi medido em 14/12/2026 (seção "Medição com volume").
 
-## Pendências de 30/11/2026 e como foram resolvidas
+## Pendências de 30/11/2026
 
-Na medição de 30/11/2026 ficaram duas pendências, ambas resolvidas em 14/12/2026:
+A medição de 30/11/2026 deixou duas pendências, resolvidas em 14/12/2026:
 
-1. **RNF001.1 com 10.000 produtos.** Na época, `/estoque` listava todos os produtos na tabela e no seletor do formulário de movimentação, o que podia passar de 2 s com 10.000 produtos. A tabela passou a ser paginada (50 por página), o alerta ganhou consulta própria e limitada, a movimentação foi para o detalhe do produto e Vendas passou a buscar no máximo 20 produtos (issue #13). Depois disso, a medição com 10.008 produtos deu P95 entre 517 ms e 540 ms.
-2. **RNF002.1 com 50 itens.** Medido com 12 pedidos de 50 itens: P95 de 144 ms na confirmação.
-
-O plano inicial era medir em um branch de banco do Neon. A medição foi feita no próprio banco de produção, com dados de código `PERF-` apagados no fim (detalhes na seção abaixo).
+1. **RNF001.1 com 10.000 produtos.** `/estoque` listava todos os produtos de uma vez. Passou a ser paginada (50 por página), o alerta ganhou consulta própria, a movimentação foi para o detalhe do produto e Vendas passou a buscar no máximo 20 produtos (issue #13).
+2. **RNF002.1 com 50 itens.** Ainda não tinha sido medido.
 
 ## Medição com volume (14/12/2026)
 
 Data: 14/12/2026, por volta de 20h20 (horário de Brasília).
-Alvo: aplicação publicada em https://erp-ecot11a.vercel.app, no deploy do commit `ac8278a` (paginação de `/estoque` e busca limitada em Vendas). Antes de medir, o script conferiu no site que a paginação e a busca já estavam publicadas, e o status da Vercel para esse commit estava como concluído.
+Alvo: aplicação publicada em https://erp-ecot11a.vercel.app, no deploy do commit `ac8278a` (paginação de `/estoque` e busca limitada em Vendas).
 
 ### Como foi medido
 
 Script: `scripts/medir-volume.mjs`, em etapas (`npx tsx scripts/medir-volume.mjs <etapa>`): `deploy`, `preparar`, `web`, `confirmacao` e `limpar`.
 
 - **Massa de dados.** 10.000 produtos com código `PERF-00001` a `PERF-10000`, inseridos no banco de produção em 10 lotes de 1.000 (`createMany`, 1,9 s no total). Saldos variados: 1 em cada 20 sem saldo, outro 1 em cada 20 abaixo do mínimo e o resto com saldo entre 500 e 1.499. Com os 8 produtos do seed, ficaram 10.008 produtos ativos (201 páginas) e 1.002 em alerta.
-- **RNF001.1 (telas).** Mesmo método da medição de 30/11/2026: login uma vez com `diretoria@erp.com`, primeira requisição de cada rota à parte, depois 20 requisições em sequência; mediana, P95 (posto mais próximo, o 19º de 20), máximo e tempo até o primeiro byte. O tempo principal é até o fim da página. Rotas: `/estoque` (página 1), `/estoque?pagina=101` (meio), `/estoque?pagina=201` (última, com 8 produtos), `/vendas/novo` e `/vendas/novo?busca=PERF-05`. Cada resposta foi conferida pelo conteúdo ("Página N de 201" e o aviso de 20 resultados da busca). Duas execuções seguidas.
+- **RNF001.1 (telas).** Mesmo método da medição de 30/11/2026. Rotas: `/estoque` (página 1), `/estoque?pagina=101` (meio), `/estoque?pagina=201` (última, com 8 produtos), `/vendas/novo` e `/vendas/novo?busca=PERF-05`. Cada resposta foi conferida pelo conteúdo ("Página N de 201" e o aviso de 20 resultados da busca). Duas execuções seguidas.
 - **Alerta.** A caixa de alerta é carregada em todas as páginas de `/estoque`, então o seu tempo já está nas rotas acima. A consulta `listarProdutosEmAlerta` também foi medida sozinha, a partir da máquina local.
-- **RNF002.1 (confirmação).** 13 pedidos de 50 itens, cada um com 50 produtos `PERF-` diferentes (650 produtos, nenhum repetido), todos com saldo de sobra, criados como rascunho do usuário `vendas@erp.com`. Para cada pedido, medido o tempo de `confirmarPedido` chamado pelo service, apontando para o banco de produção. O primeiro pedido fica à parte (abertura de conexão); os outros 12 entram na mediana e no P95. **Esse tempo é medido a partir da máquina local e inclui a latência de rede até o Neon**; na Vercel, a função fica mais perto do banco.
-- **Limpeza.** No fim, foram apagados todos os registros ligados ao prefixo `PERF-`, na ordem de dependência: logs de auditoria desses produtos e pedidos, movimentações, itens, pedidos e produtos (`scripts/limpeza-prefixo.ts`, que imprime as contagens e confere o prefixo antes de apagar). Nada do seed foi alterado.
+- **RNF002.1 (confirmação).** 13 pedidos de 50 itens, cada um com 50 produtos `PERF-` diferentes (650 produtos, nenhum repetido), todos com saldo de sobra, criados como rascunho do usuário `vendas@erp.com`. Para cada pedido, medido o tempo de `confirmarPedido` chamado pelo service, apontando para o banco de produção. O primeiro pedido fica à parte (abertura de conexão); os outros 12 entram na mediana e no P95.
+- **Limpeza.** No fim, `scripts/limpeza-prefixo.ts` apagou tudo o que estava ligado ao prefixo `PERF-`.
 
 ### RNF001.1: telas com 10.008 produtos
 
@@ -117,7 +115,7 @@ Tempos de cada pedido, em ordem: 164, 144, 136, 136, 139, 137, 133, 144, 136, 13
 
 ### Limitações
 
-- **Não é teste de carga.** As requisições são sequenciais, de um único cliente, como na medição de 30/11/2026. Não mede vários usuários ao mesmo tempo.
+- **Não é teste de carga.** As requisições são sequenciais, de um único cliente, nas duas medições. Não medem vários usuários ao mesmo tempo.
 - **Rede local.** Os tempos das telas incluem a internet entre a máquina de desenvolvimento e a Vercel. O tempo da confirmação inclui a latência entre a máquina local e o Neon, e não o caminho da Vercel até o Neon.
 - **A confirmação foi medida no service**, não pelo botão da tela: não inclui o envio do formulário nem a nova renderização da página do pedido.
 - **Partida a frio.** A primeira requisição de `/estoque` levou 1,1 s e 1,2 s, ainda abaixo de 2 s, e ficou fora da mediana e do P95, como antes.
@@ -125,4 +123,4 @@ Tempos de cada pedido, em ordem: 164, 144, 136, 136, 139, 137, 133, 144, 136, 13
 
 ### Limpeza e o que ficou no banco
 
-A etapa `limpar` apagou 10.000 produtos, 13 pedidos, 650 itens, 650 movimentações e 663 logs de auditoria, todos ligados ao prefixo `PERF-` (os logs eram das baixas e confirmações desses pedidos de teste, sem relação com o histórico real). A contagem de produtos ativos voltou a 8, o valor original, e o banco ficou com as mesmas contagens de antes da medição: 8 produtos (P001 a P008, com os saldos de antes), 1 pedido, 1 item, 6 movimentações, 5 logs, 5 usuários e 3 clientes. Nenhum registro precisou ser só desativado. A única marca que fica são os contadores de id (sequências) do Postgres, que avançaram: o próximo pedido real não será o nº 2.
+A etapa `limpar` apagou 10.000 produtos, 13 pedidos, 650 itens, 650 movimentações e 663 logs de auditoria, todos ligados ao prefixo `PERF-`. O banco voltou às contagens de antes da medição: 8 produtos (P001 a P008, com os mesmos saldos), 1 pedido, 1 item, 6 movimentações, 5 logs, 5 usuários e 3 clientes. Só os contadores de id do Postgres avançaram, então o próximo pedido real não será o nº 2.
