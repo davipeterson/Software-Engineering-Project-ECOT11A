@@ -1,7 +1,7 @@
 import type { Perfil } from "./jwt";
 
 // Usado pelo proxy: só regras puras, nunca Prisma.
-// Fonte: tabela de permissões do briefing (RF003 e RN002).
+// Conforme o documento de requisitos (RF003 e RN002).
 
 export const PAGINA_INICIAL: Record<Perfil, string> = {
   ESTOQUE: "/estoque",

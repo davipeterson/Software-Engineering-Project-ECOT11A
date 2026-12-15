@@ -30,7 +30,6 @@ export async function registrarAuditoria(tx: Prisma.TransactionClient, registro:
   await tx.logAuditoria.create({ data: paraDados(registro) });
 }
 
-// Vários registros em uma única consulta (usado na confirmação de pedido).
 export async function registrarAuditorias(tx: Prisma.TransactionClient, registros: RegistroAuditoria[]) {
   if (registros.length > 0) await tx.logAuditoria.createMany({ data: registros.map(paraDados) });
 }

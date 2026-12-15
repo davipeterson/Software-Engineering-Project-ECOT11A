@@ -122,7 +122,6 @@ test("CT14: o rascunho volta no próximo login, com os itens", async () => {
   await expect(quantidadeDoItem(vendas, codigo1)).toHaveText("1");
   await expect(quantidadeDoItem(vendas, codigo2)).toHaveText("2");
 
-  // Encerrar o rascunho.
   await confirmarPedido(vendas);
   await expect(vendas.getByRole("status")).toHaveText("Pedido confirmado. O estoque foi atualizado automaticamente.");
 });

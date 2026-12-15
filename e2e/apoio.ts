@@ -37,8 +37,6 @@ export async function paginaDe(browser: Browser, email: string): Promise<Page> {
   return page;
 }
 
-// ---------- Estoque ----------
-
 export async function cadastrarProduto(page: Page, codigo: string, nome: string): Promise<number> {
   await page.goto("/estoque/novo");
   await tela(page).getByLabel("Código").fill(codigo);
@@ -73,15 +71,12 @@ export function historico(page: Page): Locator {
   return tela(page).locator("section", { has: page.getByRole("heading", { name: "Histórico de movimentações" }) }).locator("tbody tr");
 }
 
-// Exclusão lógica pela tela de edição.
 export async function desativarProduto(page: Page, produtoId: number) {
   await page.goto(`/estoque/${produtoId}/editar`);
   await tela(page).getByLabel(/Confirmo a exclusão/).check();
   await page.getByRole("button", { name: "Excluir produto" }).click();
   await expect(page).toHaveURL(/\/estoque$/);
 }
-
-// ---------- Vendas ----------
 
 // Só começa se o usuário não tiver rascunho aberto: senão "Novo pedido" levaria a um pedido de outra pessoa.
 export async function abrirNovoPedido(page: Page) {
