@@ -101,8 +101,9 @@ Next.js 16 (App Router) com React e TypeScript, Prisma 7 com PostgreSQL (Neon), 
 |---|---|
 | `npm run dev` | Servidor de desenvolvimento |
 | `npm test` | Testes de unidade (não precisam de banco) |
-| `npm run test:integracao` | Testes de integração contra o banco do `.env` (usa a `DIRECT_URL`). Criam dados com código `TESTE-` e apagam no fim |
-| `npm run e2e` | Testes de ponta a ponta no Chromium (Playwright) contra o site publicado (`E2E_BASE_URL`, padrão https://erp-ecot11a.vercel.app), com os usuários de teste. Criam produtos `TESTE-E2E-` pela interface e os excluem no fim. Antes, instale o navegador com `npx playwright install chromium`. O teste de sessão de 31 minutos roda à parte, com `npm run e2e:sessao` |
+| `npm run test:integracao` | Testes de integração contra o banco do `.env` (usa a `DIRECT_URL`). Criam dados `TESTE-` e apagam no fim |
+| `npm run e2e` | Testes de ponta a ponta (Playwright) contra o site publicado ou `E2E_BASE_URL`. Antes, rode `npx playwright install chromium` |
+| `npm run e2e:sessao` | Teste de sessão expirada, que espera 31 minutos |
 | `npx tsc --noEmit` | Verificação de tipos |
 | `npm run build` | Build de produção |
 | `npm start` | Executa o build de produção |
@@ -117,6 +118,8 @@ src/proxy.ts            proteção das rotas por perfil (valida só o JWT)
 src/server/auth/        sessão, JWT e tabela de permissões
 src/server/services/    regras de negócio (Estoque, Pedido, Cliente, Auth, Auditoria)
 tests/unit/             testes de unidade
+tests/integracao/       testes de integração com o banco
+e2e/                    testes de ponta a ponta (Playwright)
 ```
 
 As regras de negócio ficam nos services, nunca nas páginas. A permissão é checada no proxy e de novo em cada service.
