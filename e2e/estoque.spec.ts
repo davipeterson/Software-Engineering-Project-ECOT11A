@@ -61,6 +61,8 @@ test("CT02: saída manual de 1 com justificativa reduz o saldo e o histórico mo
 
 test("CT02 (A2): saída manual sem justificativa é recusada no navegador e no servidor", async () => {
   await estoque.goto(`/estoque/${produtoId}`);
+  // O histórico chega depois do cabeçalho (página transmitida em partes): esperar antes de contar.
+  await expect(historico(estoque).first()).toBeVisible();
   const linhasAntes = await historico(estoque).count();
 
   // No navegador: o campo fica obrigatório e o formulário não é enviado.
