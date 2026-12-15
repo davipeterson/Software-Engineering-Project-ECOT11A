@@ -23,7 +23,7 @@ Comando: `npm test` (Vitest, testes de unidade em `tests/unit`, sem banco; o Pri
 
 ### Testes de integração com o banco real
 
-Comando: `npm run test:integracao` (Vitest com `vitest.integracao.config.mts`, arquivos em `tests/integracao`, conexão `DIRECT_URL` do `.env`). Ficam fora do `npm test` e da integração contínua, que não têm banco. Cada arquivo cria só produtos com código `TESTE-` e pedidos feitos apenas com eles, e apaga tudo no fim (`scripts/limpeza-prefixo.ts`).
+Comando: `npm run test:integracao` (arquivos em `tests/integracao`, conexão `DIRECT_URL` do `.env`). Ficam fora do `npm test` e da integração contínua, que não têm banco. Cada arquivo cria só produtos com código `TESTE-` e pedidos feitos com eles, e apaga tudo no fim.
 
 **Resultado em 14/12/2026, contra o banco de produção: 2 arquivos, 10 testes, todos passando.** Depois de cada execução, o banco voltou às mesmas contagens de antes.
 
@@ -34,7 +34,7 @@ Comando: `npm run test:integracao` (Vitest com `vitest.integracao.config.mts`, a
 
 ### Testes no navegador (e2e)
 
-Comandos: `npm run e2e` (7 testes, cerca de 1,5 min) e `npm run e2e:sessao` (CT09 e CT23, 31 minutos sem atividade). Playwright com um Chromium real, contra o site publicado e o banco de produção. Os produtos de teste são cadastrados pela própria interface, com código `TESTE-E2E-<timestamp>`, e excluídos no fim pela exclusão lógica. Detalhes, durações e o que ficou no banco: `resultados-e2e.md`.
+Comandos: `npm run e2e` (7 testes, cerca de 1,5 min) e `npm run e2e:sessao` (CT09 e CT23, 31 minutos sem atividade). Playwright com Chromium, contra o site publicado. Detalhes e durações em `resultados-e2e.md`.
 
 **Resultado em 14/12/2026: 8 testes, todos passando.**
 
@@ -46,12 +46,10 @@ Comandos: `npm run e2e` (7 testes, cerca de 1,5 min) e `npm run e2e:sessao` (CT0
 
 ## Como ler a coluna "Resultado atual"
 
-O resultado atual é o de cada tipo de verificação abaixo:
-
 - **Automatizado:** teste do Vitest, pelo nome (`arquivo > grupo > teste`). Todos passaram na execução acima.
 - **Produção (leitura):** conferido em https://erp-ecot11a.vercel.app em 30/11/2026, com login dos usuários de teste e apenas requisições de leitura. Exceção: um POST que o proxy recusa antes de chegar à aplicação.
-- **Service no banco:** conferido em 30/11/2026 chamando os services diretamente, com o banco configurado no `.env` local, durante o desenvolvimento das tarefas T03 a T06. Os dados de teste foram desfeitos depois, e o saldo do P007 foi restaurado com uma entrada de ajuste.
-- **Navegador (e2e):** o passo a passo pelas telas, executado em 14/12/2026 com Playwright em um Chromium real, contra o site publicado, com os usuários de teste. Substitui os antigos passos manuais.
+- **Service no banco:** conferido em 30/11/2026 chamando os services diretamente, com o banco do `.env`. Os dados de teste foram desfeitos depois, e o saldo do P007 foi restaurado com uma entrada de ajuste.
+- **Navegador (e2e):** o passo a passo pelas telas, executado em 14/12/2026 com Playwright contra o site publicado, com os usuários de teste.
 
 ## RS001: registro de movimentação de estoque
 
@@ -90,5 +88,3 @@ O resultado atual é o de cada tipo de verificação abaixo:
 ## Pendências
 
 Nenhuma.
-
-Resolvidos em 14/12/2026: os testes de integração com banco real do CT19 e do CT14, as medições de desempenho com 10.000 produtos e pedidos de 50 itens (ver `resultados-desempenho.md`, seção "Medição com volume") e os passos no navegador do CT01, CT02, CT09, CT12, CT14, CT16, CT17 e CT23, agora executados com Playwright (ver `resultados-e2e.md`).
